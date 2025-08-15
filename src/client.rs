@@ -1,7 +1,6 @@
 use std::sync::Arc;
-use std::time::Duration;
-
 use anyhow::Result;
+use tokio::io::AsyncBufReadExt;
 use webrtc::api::interceptor_registry::register_default_interceptors;
 use webrtc::api::media_engine::MediaEngine;
 use webrtc::api::APIBuilder;
@@ -9,7 +8,6 @@ use webrtc::data_channel::data_channel_message::DataChannelMessage;
 use webrtc::ice_transport::ice_server::RTCIceServer;
 use webrtc::interceptor::registry::Registry;
 use webrtc::peer_connection::configuration::RTCConfiguration;
-use webrtc::peer_connection::math_rand_alpha;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
 
@@ -74,21 +72,37 @@ pub async fn run_client(server_url: &str) -> Result<()> {
     }));
 
     data_channel.on_open(Box::new(move || {
-        println!("Client: Data channel opened! Starting to send messages...");
+        println!("Client: Data channel opened! Type messages and press Enter to send to server.");
         
         let d2 = Arc::clone(&d1);
-        Box::pin(async move {
-            let mut result = Result::<usize>::Ok(0);
-            let mut counter = 0;
+        tokio::spawn(async move {
+            let stdin = tokio::io::stdin();
+            let mut reader = tokio::io::BufReader::new(stdin);
+            let mut line = String::new();
             
-            while result.is_ok() {
-                tokio::time::sleep(Duration::from_secs(3)).await;
-                counter += 1;
-                let message = format!("Hello from client #{counter}: {}", math_rand_alpha(10));
-                println!("Client: Sending '{message}'");
-                result = d2.send_text(message).await.map_err(Into::into);
+            loop {
+                line.clear();
+                match reader.read_line(&mut line).await {
+                    std::io::Result::Ok(0) => break, // EOF
+                    std::io::Result::Ok(_) => {
+                        let message = line.trim();
+                        if !message.is_empty() {
+                            println!("Client: Sending '{message}'");
+                            if let Err(e) = d2.send_text(message.to_string()).await {
+                                println!("Client: Failed to send message: {}", e);
+                                break;
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        println!("Client: Error reading input: {}", e);
+                        break;
+                    }
+                }
             }
-        })
+        });
+
+        Box::pin(async {})
     }));
 
     // Handle incoming messages

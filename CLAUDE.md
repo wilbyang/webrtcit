@@ -19,7 +19,7 @@ This is a Rust-based WebRTC implementation with both server and client component
 ### Key Components
 - **WebRTC Peer Connection**: Uses `webrtc` crate for full WebRTC implementation with media engine and interceptors
 - **HTTP Signaling Server**: Hyper-based server on port 9765 that accepts SDP offers via POST `/sdp`
-- **Data Channel Communication**: Bidirectional messaging with automatic random message generation every 5 seconds
+- **Data Channel Communication**: Interactive bidirectional messaging controlled by console input
 - **ICE Configuration**: Uses Google STUN server (`stun:stun.l.google.com:19302`) for NAT traversal
 
 ### Data Flow
@@ -28,14 +28,14 @@ This is a Rust-based WebRTC implementation with both server and client component
 2. Incoming offer received via POST `/sdp` and base64 decoded
 3. WebRTC peer connection created with media engine and interceptors
 4. Answer generated and returned as base64-encoded SDP in HTTP response
-5. Data channels accepted and random messages sent every 5 seconds
+5. Data channels accepted and interactive console input enabled for messaging
 
 #### Client Side
 1. WebRTC peer connection created with data channel
 2. SDP offer generated and sent to server via HTTP POST `/sdp`
 3. Client waits for server's base64 answer in HTTP response
 4. Connection established automatically and bidirectional messaging begins
-5. Client sends numbered messages every 3 seconds
+5. Interactive console input enabled for sending custom messages
 
 ## Development Commands
 
@@ -58,6 +58,16 @@ cargo run --bin client
 
 # The connection will establish automatically via HTTP signaling
 # No manual copy/paste required - the client will receive the answer via HTTP
+# Once connected, type messages in either terminal and press Enter to send
+```
+
+### Interactive Messaging
+```bash
+# After connection is established in both terminals:
+# 1. Type any message in the server terminal and press Enter
+# 2. Type any message in the client terminal and press Enter
+# 3. Messages appear in both terminals showing bidirectional communication
+# 4. Use Ctrl+C to stop either server or client
 ```
 
 ### Testing and Quality

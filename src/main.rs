@@ -1,5 +1,5 @@
 mod signal;
-use tokio::time::Duration;
+use tokio::io::AsyncBufReadExt;
 use webrtc::api::interceptor_registry::register_default_interceptors;
 use webrtc::api::media_engine::MediaEngine;
 use webrtc::api::APIBuilder;
@@ -8,7 +8,6 @@ use webrtc::data_channel::RTCDataChannel;
 use webrtc::ice_transport::ice_server::RTCIceServer;
 use webrtc::interceptor::registry::Registry;
 use webrtc::peer_connection::configuration::RTCConfiguration;
-use webrtc::peer_connection::math_rand_alpha;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
 use anyhow::{Ok, Result};
@@ -92,23 +91,37 @@ async fn main() -> Result<()>{
                 }));
 
                 d.on_open(Box::new(move || {
-                    println!("Data channel '{d_label2}'-'{d_id2}' open. Random messages will now be sent to any connected DataChannels every 5 seconds");
+                    println!("Data channel '{d_label2}'-'{d_id2}' open. Type messages and press Enter to send to client.");
 
-                    Box::pin(async move {
-                        let mut result = Result::<usize>::Ok(0);
-                        while result.is_ok() {
-                            let timeout = tokio::time::sleep(Duration::from_secs(5));
-                            tokio::pin!(timeout);
-
-                            tokio::select! {
-                                _ = timeout.as_mut() =>{
-                                    let message = math_rand_alpha(15);
-                                    println!("Sending '{message}'");
-                                    result = d2.send_text(message).await.map_err(Into::into);
+                    let d3 = Arc::clone(&d2);
+                    tokio::spawn(async move {
+                        let stdin = tokio::io::stdin();
+                        let mut reader = tokio::io::BufReader::new(stdin);
+                        let mut line = String::new();
+                        
+                        loop {
+                            line.clear();
+                            match reader.read_line(&mut line).await {
+                                std::io::Result::Ok(0) => break, // EOF
+                                std::io::Result::Ok(_) => {
+                                    let message = line.trim();
+                                    if !message.is_empty() {
+                                        println!("Server: Sending '{message}'");
+                                        if let Err(e) = d3.send_text(message.to_string()).await {
+                                            println!("Server: Failed to send message: {}", e);
+                                            break;
+                                        }
+                                    }
                                 }
-                            };
+                                Err(e) => {
+                                    println!("Server: Error reading input: {}", e);
+                                    break;
+                                }
+                            }
                         }
-                    })
+                    });
+
+                    Box::pin(async {})
                 }));
 
                 // Register text message handling
