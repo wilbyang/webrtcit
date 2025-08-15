@@ -80,57 +80,55 @@ async fn main() -> Result<()>{
             let d_id = d.id();
             println!("New DataChannel {d_label} {d_id}");
 
-            // Register channel opening handling
-            Box::pin(async move {
-                let d2 = Arc::clone(&d);
-                let d_label2 = d_label.clone();
-                let d_id2 = d_id;
-                d.on_close(Box::new(move || {
-                    println!("Data channel closed");
-                    Box::pin(async {})
-                }));
+            let d1 = Arc::clone(&d);
+            let d_label_clone = d_label.clone();
+            d.on_close(Box::new(move || {
+                println!("Data channel closed");
+                Box::pin(async {})
+            }));
 
-                d.on_open(Box::new(move || {
-                    println!("Data channel '{d_label2}'-'{d_id2}' open. Type messages and press Enter to send to client.");
+            d.on_open(Box::new(move || {
+                println!("Data channel '{d_label_clone}'-'{d_id}' open. Type messages and press Enter to send to client.");
 
-                    let d3 = Arc::clone(&d2);
-                    tokio::spawn(async move {
-                        let stdin = tokio::io::stdin();
-                        let mut reader = tokio::io::BufReader::new(stdin);
-                        let mut line = String::new();
-                        
-                        loop {
-                            line.clear();
-                            match reader.read_line(&mut line).await {
-                                std::io::Result::Ok(0) => break, // EOF
-                                std::io::Result::Ok(_) => {
-                                    let message = line.trim();
-                                    if !message.is_empty() {
-                                        println!("Server: Sending '{message}'");
-                                        if let Err(e) = d3.send_text(message.to_string()).await {
-                                            println!("Server: Failed to send message: {}", e);
-                                            break;
-                                        }
+                let d2 = Arc::clone(&d1);
+                tokio::spawn(async move {
+                    let stdin = tokio::io::stdin();
+                    let mut reader = tokio::io::BufReader::new(stdin);
+                    let mut line = String::new();
+                    
+                    loop {
+                        line.clear();
+                        match reader.read_line(&mut line).await {
+                            std::io::Result::Ok(0) => break, // EOF
+                            std::io::Result::Ok(_) => {
+                                let message = line.trim();
+                                if !message.is_empty() {
+                                    println!("Server: Sending '{message}'");
+                                    if let Err(e) = d2.send_text(message.to_string()).await {
+                                        println!("Server: Failed to send message: {}", e);
+                                        break;
                                     }
                                 }
-                                Err(e) => {
-                                    println!("Server: Error reading input: {}", e);
-                                    break;
-                                }
+                            }
+                            Err(e) => {
+                                println!("Server: Error reading input: {}", e);
+                                break;
                             }
                         }
-                    });
+                    }
+                });
 
-                    Box::pin(async {})
-                }));
+                Box::pin(async {})
+            }));
 
-                // Register text message handling
-                d.on_message(Box::new(move |msg: DataChannelMessage| {
-                    let msg_str = String::from_utf8(msg.data.to_vec()).unwrap();
-                    println!("Message from DataChannel '{d_label}': '{msg_str}'");
-                    Box::pin(async {})
-                }));
-            })
+            // Register text message handling
+            d.on_message(Box::new(move |msg: DataChannelMessage| {
+                let msg_str = String::from_utf8(msg.data.to_vec()).unwrap();
+                println!("Message from DataChannel '{d_label}': '{msg_str}'");
+                Box::pin(async {})
+            }));
+
+            Box::pin(async {})
         }));
 
     // Wait for the offer to be pasted
