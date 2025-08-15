@@ -142,13 +142,17 @@ async fn main() -> Result<()>{
     // in a production application you should exchange ICE Candidates via OnICECandidate
     let _ = gather_complete.recv().await;
 
-    // Output the answer in base64 so we can paste it in browser
+    // Send the answer back to the HTTP client
     if let Some(local_desc) = peer_connection.local_description().await {
         let json_str = serde_json::to_string(&local_desc)?;
         let b64 = signal::encode(&json_str);
-        println!("{b64}");
+        
+        // Store the answer for HTTP response
+        signal::set_answer(&b64).await;
+        println!("Server: Answer generated and ready for client");
     } else {
-        println!("generate local_description failed!");
+        println!("Server: Failed to generate local description!");
+        return Err(anyhow::anyhow!("Failed to generate local description"));
     }
 
     println!("Press ctrl-c to stop");

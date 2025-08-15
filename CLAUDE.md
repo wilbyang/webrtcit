@@ -4,14 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Rust-based WebRTC implementation that creates a peer connection server. The application establishes WebRTC connections, handles data channels, and provides signaling through an HTTP server.
+This is a Rust-based WebRTC implementation with both server and client components. The server creates peer connections and handles signaling through HTTP, while the client initiates connections and establishes data channels for bidirectional communication.
 
 ## Core Architecture
 
 ### Application Structure
-- **main.rs**: Primary WebRTC peer connection logic, handles offers/answers, data channels, and connection lifecycle
-- **signal.rs**: HTTP signaling server and base64 encoding/decoding utilities for SDP exchange
-- **Cargo.toml**: Rust 2024 edition with WebRTC, HTTP, and async dependencies
+- **main.rs**: WebRTC server binary that waits for SDP offers and establishes peer connections
+- **client.rs**: WebRTC client library that creates offers and connects to the server
+- **bin/client.rs**: Standalone client binary for easy execution
+- **signal.rs**: HTTP signaling utilities and base64 encoding/decoding for SDP exchange
+- **lib.rs**: Library interface exposing client and signal modules
+- **Cargo.toml**: Rust 2024 edition with dual binary configuration (server/client)
 
 ### Key Components
 - **WebRTC Peer Connection**: Uses `webrtc` crate for full WebRTC implementation with media engine and interceptors
@@ -20,20 +23,41 @@ This is a Rust-based WebRTC implementation that creates a peer connection server
 - **ICE Configuration**: Uses Google STUN server (`stun:stun.l.google.com:19302`) for NAT traversal
 
 ### Data Flow
+#### Server Side
 1. HTTP server starts on port 9765 awaiting SDP offers
 2. Incoming offer received via POST `/sdp` and base64 decoded
 3. WebRTC peer connection created with media engine and interceptors
-4. Answer generated and returned as base64-encoded SDP
-5. Data channels established for bidirectional communication
-6. Connection maintained until failure or manual termination
+4. Answer generated and returned as base64-encoded SDP in HTTP response
+5. Data channels accepted and random messages sent every 5 seconds
+
+#### Client Side
+1. WebRTC peer connection created with data channel
+2. SDP offer generated and sent to server via HTTP POST `/sdp`
+3. Client waits for server's base64 answer in HTTP response
+4. Connection established automatically and bidirectional messaging begins
+5. Client sends numbered messages every 3 seconds
 
 ## Development Commands
 
 ### Build and Run
 ```bash
-cargo build                    # Build the project
-cargo run                      # Run the WebRTC server
-cargo build --release          # Production build
+cargo build                    # Build both server and client binaries
+cargo run --bin server         # Run the WebRTC server
+cargo run --bin client         # Run the WebRTC client (connects to localhost:9765)
+cargo run --bin client http://192.168.1.100:9765  # Connect client to specific server
+cargo build --release          # Production build for both binaries
+```
+
+### Testing Connection
+```bash
+# Terminal 1: Start the server
+cargo run --bin server
+
+# Terminal 2: Start the client (in separate terminal)
+cargo run --bin client
+
+# The connection will establish automatically via HTTP signaling
+# No manual copy/paste required - the client will receive the answer via HTTP
 ```
 
 ### Testing and Quality
